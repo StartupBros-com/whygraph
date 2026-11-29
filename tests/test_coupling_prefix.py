@@ -37,6 +37,6 @@ def test_changes_with_short_limit_is_prefix(tmp_path):
         long = ask(2)
         assert long[0] == {"path": fused_first, "commits": 1,
                            "signals": ["co-changed", "same folder", "similar name"]}
-        assert ask(1) == long[:1]
+        assert ask(1) == long[:1] == ask(10)[:1]
     finally:
         w.close()
