@@ -14,6 +14,7 @@ import relate
 HALF_LIFE_DAYS = 14.0  # ownership decays fast: the graph spans weeks, not years
 FT_STRIP = re.compile(r"[^0-9A-Za-z_ ]+")
 RRF_K = 60
+RELATED_CANDIDATE_LIMIT = 50
 BASIS = ("cited in the file", "cited by a commit that touched the file", "cited by a file that changes with it")
 
 
@@ -111,7 +112,7 @@ class WhyGraph:
             self._fi = (touches, dirs, {p: path_tokens(p) for p in touches})
         return self._fi
 
-    def related_by_location(self, path: str, limit: int = 50):
+    def related_by_location(self, path: str, limit: int = RELATED_CANDIDATE_LIMIT):
         """Same-folder files (busiest first) and files with similar path words: the signals
         that still work for a file the history has not seen change with anything."""
         touches, dirs, tok = self._file_index()
@@ -126,7 +127,10 @@ class WhyGraph:
         """Reciprocal-rank fusion of three signals: co-change history, same folder, similar name.
 
         Each result says which signals supported it, so an agent can weigh the evidence."""
-        hist = self.cochange(path, limit)
+        # Rank with a shared candidate floor even when returning a short list.
+        # Larger requests still retrieve more history, as before.
+        depth = max(limit, RELATED_CANDIDATE_LIMIT) if limit > 0 else limit
+        hist = self.cochange(path, depth)
         same, similar = self.related_by_location(path)
         score: dict = {}
         src: dict = {}
