@@ -36,6 +36,14 @@ def _folder(path: str) -> str:
     """Return the original slash-delimited prefix; graph paths are not normalized."""
     return path.rsplit("/", 1)[0] if "/" in path else ""
 
+
+def _people_folder_filter(path: str) -> tuple[str, dict[str, str]]:
+    if "/" not in path:
+        # Indexed root paths are repo-relative. An empty prefix would include every folder.
+        return "NOT (f.path CONTAINS '/')", {}
+    return "f.path STARTS WITH $d", {"d": _folder(path) + "/"}
+
+
 class NotFound(Exception):
     """Raised with a message that tells the caller how to fix the request."""
 
@@ -150,10 +158,10 @@ class WhyGraph:
                       "RETURN p.name AS person, collect(c.ts) AS tss", {"p": path})
         scope = "file"
         if not rows:
-            folder = _folder(path)
+            predicate, params = _people_folder_filter(path)
             rows = self.q("MATCH (p:Person)-[:AUTHORED]->(c:Commit)-[:TOUCHES]->(f:File) "
-                          "WHERE f.path STARTS WITH $d RETURN p.name AS person, collect(c.ts) AS tss",
-                          {"d": folder + "/"})
+                          f"WHERE {predicate} RETURN p.name AS person, collect(c.ts) AS tss",
+                          params)
             scope = "folder"
         out = []
         for r in rows:
@@ -169,9 +177,11 @@ class WhyGraph:
                       "RETURN p.name AS person, max(c.ts) AS last_ts ORDER BY last_ts DESC, person LIMIT $n",
                       {"p": path, "n": limit})
         if not rows:
-            rows = self.q("MATCH (p:Person)-[:AUTHORED]->(c:Commit)-[:TOUCHES]->(f:File) WHERE f.path STARTS WITH $d "
+            predicate, params = _people_folder_filter(path)
+            rows = self.q("MATCH (p:Person)-[:AUTHORED]->(c:Commit)-[:TOUCHES]->(f:File) "
+                          f"WHERE {predicate} "
                           "RETURN p.name AS person, max(c.ts) AS last_ts ORDER BY last_ts DESC, person LIMIT $n",
-                          {"d": _folder(path) + "/", "n": limit})
+                          {**params, "n": limit})
         return rows
 
     # ---- decisions -----------------------------------------------------------------
