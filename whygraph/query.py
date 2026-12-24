@@ -14,6 +14,7 @@ import relate
 HALF_LIFE_DAYS = 14.0  # ownership decays fast: the graph spans weeks, not years
 FT_STRIP = re.compile(r"[^0-9A-Za-z_ ]+")
 RRF_K = 60
+DEFAULT_CHANGES_WITH_LIMIT = 10
 BASIS = ("cited in the file", "cited by a commit that touched the file", "cited by a file that changes with it")
 
 
@@ -59,7 +60,7 @@ class WhyGraph:
             return self._meta
         rows = self.q("MATCH (m:Meta) RETURN m.repo_rev AS rev, m.built_with AS built_with, m.adr_dir AS adr_dir")
         stats = self.q("MATCH (c:Commit) WITH count(c) AS commits, max(c.ts) AS latest "
-                       "MATCH (d:Decision) RETURN commits, latest, count(d) AS decisions")
+                       "OPTIONAL MATCH (d:Decision) RETURN commits, latest, count(d) AS decisions")
         self._meta = {**(rows[0] if rows else {}), **(stats[0] if stats else {})}
         return self._meta
 
@@ -122,11 +123,13 @@ class WhyGraph:
                          key=lambda p: (-len(ta & tok[p]) / (len(ta | tok[p]) or 1), p))[:limit]
         return same, similar
 
-    def changes_with(self, path: str, limit: int = 10) -> list:
+    def changes_with(self, path: str, limit: int = DEFAULT_CHANGES_WITH_LIMIT) -> list:
         """Reciprocal-rank fusion of three signals: co-change history, same folder, similar name.
 
         Each result says which signals supported it, so an agent can weigh the evidence."""
-        hist = self.cochange(path, limit)
+        # Short lists use the same evidence as the default ranking.
+        depth = max(limit, DEFAULT_CHANGES_WITH_LIMIT) if limit > 0 else limit
+        hist = self.cochange(path, depth)
         same, similar = self.related_by_location(path)
         score: dict = {}
         src: dict = {}
