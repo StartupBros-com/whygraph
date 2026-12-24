@@ -6,6 +6,7 @@ import relate
 
 from whygraph import mcp
 from whygraph.build import build, parse_adr
+from whygraph.cli import main
 from whygraph.query import NotFound, WhyGraph, clip
 
 
@@ -100,6 +101,27 @@ def test_mcp_stdio(repo, tmp_path):
     lines = [json.loads(x) for x in out.getvalue().splitlines()]
     assert json.loads(lines[0]["result"]["content"][0]["text"])[0]["path"] == "src/cache.rs"
     assert lines[1]["error"]["code"] == -32700
+
+
+@pytest.mark.parametrize("adr_dir,decision_count", [("docs/adr", 3), ("docs/no-decisions", 0)])
+def test_cli_owner_queries_keep_commit_time_even_without_adrs(repo, tmp_path, capsys, adr_dir, decision_count):
+    args = ["--store", str(tmp_path / "history.rl"), "--json"]
+    assert main(args + ["index", "--repo", repo, "--adr-dir", adr_dir]) == 0
+    indexed = json.loads(capsys.readouterr().out)
+    assert indexed["commits"] == 6
+    assert indexed["decisions"] == decision_count
+
+    assert main(args + ["why", "src/cache.rs"]) == 0
+    why = json.loads(capsys.readouterr().out)
+    assert why["graph"]["commits"] == 6
+    assert why["graph"]["latest"] == 1770379200  # 2026-02-06 12:00 UTC
+    assert why["graph"]["decisions"] == decision_count
+    assert bool(why["decisions"]) is bool(decision_count)
+    assert why["owners"][0]["person"] == "Bob"
+    assert why["owners"][0]["weight"] == 0.862
+
+    assert main(args + ["who", "src/cache.rs"]) == 0
+    assert json.loads(capsys.readouterr().out) == why["owners"]
 
 
 def test_decision_basis_names_strongest_evidence(wg):

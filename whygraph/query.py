@@ -59,7 +59,7 @@ class WhyGraph:
             return self._meta
         rows = self.q("MATCH (m:Meta) RETURN m.repo_rev AS rev, m.built_with AS built_with, m.adr_dir AS adr_dir")
         stats = self.q("MATCH (c:Commit) WITH count(c) AS commits, max(c.ts) AS latest "
-                       "MATCH (d:Decision) RETURN commits, latest, count(d) AS decisions")
+                       "OPTIONAL MATCH (d:Decision) RETURN commits, latest, count(d) AS decisions")
         self._meta = {**(rows[0] if rows else {}), **(stats[0] if stats else {})}
         return self._meta
 
