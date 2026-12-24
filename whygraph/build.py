@@ -27,11 +27,12 @@ ADR_RE = re.compile(r"ADR-(\d{3,5})")
 NOISE_SUFFIXES = (".lock", "package-lock.json", "pnpm-lock.yaml", "CHANGELOG.md")
 MAX_FILES_PER_COMMIT = 40  # eval only: commits above this are not replayed as tasks
 BATCH = 400
+GIT_PATHS = ("-c", "core.quotePath=false")  # else git prints café.md as "caf\303\251.md"
 
 
 def git(repo: str, *args: str) -> str:
     out = subprocess.run(
-        ["git", "-C", repo, *args], check=True, capture_output=True, text=True,
+        ["git", *GIT_PATHS, "-C", repo, *args], check=True, capture_output=True, text=True,
         encoding="utf-8", errors="replace",
     )
     return out.stdout
@@ -141,7 +142,7 @@ def read_decisions(repo: str, rev: str, adr_dir: str) -> dict:
 def read_file_citations(repo: str, rev: str, adr_dir: str) -> dict:
     """path -> set of ADR ids named anywhere in that file's text at rev (outside the ADR dir)."""
     proc = subprocess.run(
-        ["git", "-C", repo, "grep", "-I", "-o", "-E", r"ADR-[0-9]{3,5}", rev, "--", ".", f":!{adr_dir}"],
+        ["git", *GIT_PATHS, "-C", repo, "grep", "-I", "-o", "-E", r"ADR-[0-9]{3,5}", rev, "--", ".", f":!{adr_dir}"],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     cites: dict = {}
