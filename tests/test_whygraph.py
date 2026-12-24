@@ -3,6 +3,7 @@ import json
 
 import pytest
 import relate
+from conftest import _git
 
 from whygraph import mcp
 from whygraph.build import build, parse_adr
@@ -101,6 +102,26 @@ def test_mcp_stdio(repo, tmp_path):
     lines = [json.loads(x) for x in out.getvalue().splitlines()]
     assert json.loads(lines[0]["result"]["content"][0]["text"])[0]["path"] == "src/cache.rs"
     assert lines[1]["error"]["code"] == -32700
+
+
+def test_non_ascii_paths_are_indexed_under_their_real_names(tmp_path):
+    for path, text in {"docs/adr/0123-décision.md": "# ADR-0123: first\n\n## Decision\nUse x.\n",
+                       "café.py": "# ADR-0123\n"}.items():
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8")
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "add", "docs", "café.py")
+    _git(tmp_path, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "one")
+    db = relate.connect(":memory:")
+    build(str(tmp_path), "HEAD", ":memory:", db=db)
+    w = WhyGraph(db=db)
+    try:
+        why = w.why("café.py")
+        assert [(d["id"], d["basis"]) for d in why["decisions"]] == [("ADR-0123", "cited in the file")]
+        assert why["owners"][0]["person"] == "Fixture"
+    finally:
+        w.close()
 
 
 @pytest.mark.parametrize("adr_dir,decision_count", [("docs/adr", 3), ("docs/no-decisions", 0)])
